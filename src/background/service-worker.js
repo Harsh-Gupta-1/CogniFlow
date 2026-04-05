@@ -93,11 +93,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return { success: true };
         }
 
-        // ----- UPDATE_SETTINGS -----
         case 'UPDATE_SETTINGS': {
           const currentSettings = await chrome.storage.sync.get(null);
           const merged = deepMerge(currentSettings, message.settings);
           await chrome.storage.sync.set(merged);
+
+          // Clear cache so that if the user tweaks custom settings, the next analysis uses the fresh settings
+          await CacheManager.clear();
+          
+          // Live preview: broadcast fast CSS update down to the active tab
+          const tab = await getActiveTab();
+          if (tab && tab.id) {
+            try {
+              await chrome.tabs.sendMessage(tab.id, {
+                type: 'INJECT_CUSTOM_CSS',
+                settings: merged.customSettings,
+              });
+            } catch (e) {
+              // Tab likely doesn't have the content script injected yet
+            }
+          }
+          
           return { success: true };
         }
 
@@ -172,7 +188,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           );
 
           let simplifyResult = [];
-          if (segments && segments.length > 0) {
+
+          // Should we simplify text? Check if user toggled it off in custom settings
+          let shouldSimplify = true;
+          let customSettings = null;
+
+          if (profile === 'Custom') {
+            const stored = await chrome.storage.sync.get('customSettings');
+            customSettings = stored.customSettings;
+            if (customSettings && customSettings.simplifyText === false) {
+              shouldSimplify = false;
+            }
+          }
+
+          if (shouldSimplify && segments && segments.length > 0) {
             try {
               simplifyResult = await simplifyPage(client, segments, profile);
               console.log(`[CogniFlow] Simplify returned ${simplifyResult.length} rewrites`);
@@ -183,7 +212,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
 
           // Merge layout with profile presets
-          const profilePresets = PROFILE_CSS_PRESETS[profile] || {};
+          let profilePresets = PROFILE_CSS_PRESETS[profile] || {};
+
+          if (profile === 'Custom' && customSettings) {
+            profilePresets = {
+              '--cogni-font-family': customSettings.fontFamily || profilePresets['--cogni-font-family'],
+              '--cogni-font-size': customSettings.fontSize ? `${customSettings.fontSize}px` : profilePresets['--cogni-font-size'],
+              '--cogni-line-height': customSettings.lineHeight || profilePresets['--cogni-line-height'],
+              '--cogni-letter-spacing': customSettings.letterSpacing !== undefined ? `${customSettings.letterSpacing}em` : profilePresets['--cogni-letter-spacing'],
+              '--cogni-bg': customSettings.backgroundColor || profilePresets['--cogni-bg'],
+              '--cogni-max-width': customSettings.maxWidth ? `${customSettings.maxWidth}px` : profilePresets['--cogni-max-width'],
+              '--cogni-animation-state': customSettings.pauseAnimations ? 'paused' : 'running',
+            };
+          }
+
           const mergedCssVars = { ...profilePresets };
           const mergedLayout = {
             cssVars: mergedCssVars,

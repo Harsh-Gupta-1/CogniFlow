@@ -40,11 +40,11 @@ export function injectStyles(cssVars, profile) {
   animation-play-state: var(--cogni-animation-state, running) !important;
 }
 
-body {
+html, body, main, article, section, [role="main"], div#root, div#__next {
   background-color: var(--cogni-bg, initial) !important;
 }
 
-p, li, td, th, blockquote, dd, dt, figcaption, caption,
+div, p, li, td, th, blockquote, dd, dt, figcaption, caption,
 h1, h2, h3, h4, h5, h6,
 span, a, em, strong, b, i, u, small, label {
   font-family: var(--cogni-font-family, inherit) !important;

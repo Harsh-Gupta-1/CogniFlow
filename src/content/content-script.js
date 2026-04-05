@@ -150,6 +150,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         break;
       }
 
+      case 'INJECT_CUSTOM_CSS': {
+        if (currentProfile === 'Custom' && isActive) {
+          const cssVars = buildCssVarsFromSettings(message.settings);
+          injectStyles(cssVars, currentProfile);
+        }
+        sendResponse({ success: true });
+        break;
+      }
+
       case 'APPLY_RESULTS': {
         const { simplifications, layoutOverrides, score } = message;
 
